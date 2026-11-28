@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  layer-rules:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - uses: jdx/mise-action@v2
+        with:
+          mise_toml: |
+            [tools]
+            tuist = "4"
+      - name: 규칙을 지킨 그래프는 빌드·테스트 통과
+        run: |
+          tuist generate --no-open
+          xcodebuild -workspace LayerRules.xcworkspace -scheme LayerRules-Workspace \
+            -destination 'platform=iOS Simulator,OS=latest,name=iPhone 16' test -quiet
+      - name: 규칙을 어긴 그래프는 빌드 실패
+        run: |
+          TUIST_BREAK_RULE=1 tuist generate --no-open
+          if xcodebuild -workspace LayerRules.xcworkspace -scheme LayerRules-Workspace \
+               -destination 'generic/platform=iOS Simulator' build > build.log 2>&1; then
+            echo "규칙 위반인데 빌드가 성공했다"; exit 1
+          fi
+          grep "레이어 규칙 위반" build.log
